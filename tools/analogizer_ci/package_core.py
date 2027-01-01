@@ -73,8 +73,9 @@ def main():
     entries[cdir + "core.json"] = (json.dumps(core, indent=4, ensure_ascii=False) + "\n").encode()
     entries[cdir + "icon.bin"] = (HERE / "icon_RndMnkIII.bin").read_bytes()
     for c in core["core"]["cores"]:
-        f = bits / c["filename"]
-        if not f.is_file():
+        # an artifact keeps the core's folder above the file
+        f = next(iter(sorted(bits.rglob(c["filename"]))), None)
+        if f is None:
             fail(f"missing bitstream {c['filename']}")
         b = f.read_bytes()
         if not 256 * 1024 < len(b) < 8 * 1024 * 1024:
