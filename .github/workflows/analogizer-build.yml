@@ -1,0 +1,109 @@
+# Genesis: every bitstream through the repository's own build script (Quartus 21.1 in
+# raetro/quartus:21.1), its resources and timing as annotations on the run, and the SD card
+# ZIP. A bitstream that misses timing on any clock or corner fails the build.
+# Artifacts only: analogizer-release.yml publishes.
+name: Analogizer build
+
+on:
+  push:
+    branches: [main, analogizer]
+    paths-ignore: ['**.md', '.github/workflows/analogizer-release.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: analogizer-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: raetro/quartus:21.1
+  REPORTS: build/quartus/output_files
+
+jobs:
+  build:
+    name: Quartus ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: main, arg: 'main', rev: ap_core, rbf: bitstream.rbf_r }
+          - { name: svp, arg: 'svp', rev: ap_core_svp, rbf: svp.rbf_r }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space for the Quartus image
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: A stand-in for Colima (Docker runs natively here)
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\nexit 0\n' > "$RUNNER_TEMP/bin/colima"
+          chmod +x "$RUNNER_TEMP/bin/colima"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Pull the Quartus image
+        run: docker pull -q --platform linux/amd64 "$IMAGE"
+      - name: Compile
+        shell: bash
+        run: sh tools/build.sh ${{ matrix.arg }} 2>&1 | tee build.log
+      - name: Resources and timing
+        if: always()
+        run: |
+          sudo chown -R "$USER" .
+          t=tools/analogizer_ci/annotate.py
+          python3 $t notice "Fit: ${{ matrix.name }}" "$REPORTS/${{ matrix.rev }}.fit.summary"
+          python3 $t notice "Build: ${{ matrix.name }}" build.log "^==|^   |::"
+          [ -f "$REPORTS/${{ matrix.rev }}.fit.summary" ] || {
+            grep -hE "^ *Error" build/quartus/compile*.log > errors.txt || true
+            python3 $t error "Quartus errors: ${{ matrix.name }}" errors.txt
+          }
+      - name: Timing gate
+        id: timing
+        if: always()
+        run: python3 tools/analogizer_ci/check_timing.py "$REPORTS/${{ matrix.rev }}.sta.summary" --out "$REPORTS/timing.json"
+      - name: Worst paths when timing fails
+        if: always() && steps.timing.outputs.timing_ok == 'false'
+        run: |
+          docker run --rm --platform linux/amd64 -v "$PWD":/build -w /build/src/fpga "$IMAGE" \
+            quartus_sta -t /build/tools/analogizer_ci/report_failing_paths.tcl ${{ matrix.rev }} > /dev/null || true
+          sudo chown -R "$USER" .
+          python3 tools/analogizer_ci/annotate.py error "Worst setup paths: ${{ matrix.name }}" src/fpga/timing_dump/slow85_setup_summary.txt
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bit-${{ matrix.name }}
+          path: dist/Cores/*/${{ matrix.rbf }}
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports-${{ matrix.name }}
+          path: |
+            build.log
+            build/quartus/compile*.log
+            build/quartus/output_files/*.rpt
+            build/quartus/output_files/*.summary
+            build/quartus/output_files/timing.json
+            src/fpga/timing_dump
+          if-no-files-found: ignore
+
+  package:
+    name: SD card ZIP
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bit-*
+          path: bits
+          merge-multiple: true
+      - name: Package
+        run: python3 tools/analogizer_ci/package_core.py --dist dist --bits bits --url "https://github.com/$GITHUB_REPOSITORY" --out "out/Genesis_Analogizer-${GITHUB_SHA::7}.zip"
+      - name: Validate (openfpga-validator)
+        run: npx --yes openfpga-validator@0.7.0 check out/*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Genesis_Analogizer
+          path: out/*.zip

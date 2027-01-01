@@ -1,0 +1,54 @@
+# Genesis: a tag v* publishes the bitstreams of the last successful "Analogizer build" of
+# the same FPGA sources, so what is released is the build that was tested, not a new one.
+# A release made on the web creates its own tag and is filled in; a pushed tag makes a
+# pre-release.
+name: Analogizer release
+
+on:
+  push:
+    tags: ['v[0-9]*']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Find the build of these sources
+        run: |
+          while read -r id sha; do
+            git cat-file -e "$sha^{commit}" 2>/dev/null || continue
+            if git diff --quiet "$sha" HEAD -- src tools/build.sh tools/loader.sh; then
+              echo "RUN_ID=$id" >> "$GITHUB_ENV"
+              echo "::notice::Bitstreams of build $id, commit $sha"
+              exit 0
+            fi
+          done < <(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/analogizer-build.yml/runs?status=success&per_page=50" -q '.workflow_runs[] | "\(.id) \(.head_sha)"')
+          echo "::error::No successful Analogizer build of these FPGA sources"
+          exit 1
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bit-*
+          path: bits
+          merge-multiple: true
+          run-id: ${{ env.RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: Package and validate
+        run: |
+          python3 tools/analogizer_ci/package_core.py --dist dist --bits bits --url "https://github.com/$GITHUB_REPOSITORY" --out "out/Genesis_Analogizer-$GITHUB_REF_NAME.zip"
+          npx --yes openfpga-validator@0.7.0 check out/*.zip
+      - name: Publish
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" out/*.zip --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" out/*.zip --verify-tag --prerelease --generate-notes \
+              --title "Genesis with Analogizer $GITHUB_REF_NAME"
+          fi
