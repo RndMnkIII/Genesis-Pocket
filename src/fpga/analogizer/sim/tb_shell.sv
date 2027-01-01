@@ -24,7 +24,7 @@ module tb;
         xp <= gx; end else if (chk && dut.v_on && deq && xp != 6'((W - 1) >> 3)) bad++; end
     task set(input [31:0] w, input p_, h_, v_, l_, input exp, input integer el, input real us);
         real p; begin pal = p_; h40 = h_; v30 = v_; laced = l_; @(posedge c74); d = {w[7:0], w[15:8], w[23:16], w[31:24]}; wr = 1; @(posedge c74); wr = 0;
-            repeat (10) @(posedge vb); @(posedge vs); lns = 0; bad = 0; chk = 1;
+            repeat (6) @(posedge vb); @(posedge vs); lns = 0; bad = 0; chk = 1;
             repeat (100) @(negedge b3[1]); last = $time; repeat (20) @(negedge b3[1]); p = ($time - last) / 20.0e6; repeat (2) @(posedge vs); chk = 0;
             if (dut.v_on !== exp || p < us - 0.1 || p > us + 0.1 || bad != 0 || (exp && (lns < 2 * el - 20 || lns > 2 * el + 20))) begin errors++; $display("^ wrong"); end
             $display("%08x %s %s %0d lines%s: %0d, line %.3f us, %0d picture lines in two fields, %0d bad", w, pal ? "PAL " : "NTSC", h40 ? "H40" : "H32", H, laced ? " interlaced" : "", dut.v_on, p, lns, bad); end

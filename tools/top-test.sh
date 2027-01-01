@@ -39,6 +39,7 @@ sed 's/^\( *\)\(p[12]b_r\[((counter>>1)-1)\] <= i_dat[12];\)/\1if (((counter>>1)
 cmp -s "$A/serlatch_gc.v" "$OUT/anz/serlatch_gc_sim.v" && { echo "serlatch_gc.v: the bench's change no longer applies" >&2; exit 1; }
 ANZ=($CORE/pocket_analogizer.sv $A/openFPGA_Pocket_Analogizer.v $A/openFPGA_Pocket_Analogizer_SNAC.sv
      $A/vga_out_sw.v $A/clock_divider_fract.v $A/pcengine_gc.v $A/pcengine_game_controller_multitap.v $A/yc_out.sv
+     $A/anz_sync.sv $A/anz_raster.sv $A/anz_scan480.sv $A/anz_video.sv $A/anz_psx.sv $A/analogizer_n64.sv
      "$OUT/anz/scandoubler_sim.v" "$OUT/anz/serlatch_gc_sim.v")
 
 build() {  # name, revision or "", --no-svp to leave the SVP's serials out

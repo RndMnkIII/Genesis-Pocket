@@ -847,10 +847,18 @@ task automatic test_analogizer();
             players_are(want, $sformatf("%s, assignment %0d", kind[t], a));
         end
     end
-    // a type not taken here (PlayStation) and SNAC with the Analogizer off: the Pocket's
+    // a type not taken here and SNAC with the Analogizer off: the Pocket's. The PlayStation's
+    // is taken in the bitstream without the SVP, and with no such pad there nothing is held
+    // (the readers themselves: src/fpga/analogizer/sim/run_pads.sh)
     anz_pad = 1; snac_press(3, 1, k1, k2);
+    anz_file(anz_word(5'h07, 1, 2, 0));
+    players_are('{CONT[0], CONT[1], CONT[2], CONT[3]}, "type 7, not taken");
     anz_file(anz_word(5'h13, 1, 2, 0));
+`ifdef SVP_CHIP
     players_are('{CONT[0], CONT[1], CONT[2], CONT[3]}, "PlayStation, not taken");
+`else
+    players_are('{16'd0, 16'd0, CONT[2], CONT[3]}, "PlayStation, no pad there");
+`endif
     anz_file(anz_word(3, 0, 2, 0));
     players_are('{CONT[0], CONT[1], CONT[2], CONT[3]}, "SNES with the Analogizer off");
 

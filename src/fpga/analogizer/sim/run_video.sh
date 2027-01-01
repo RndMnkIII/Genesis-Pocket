@@ -7,7 +7,7 @@ go() { # name, defines
     n=$1; shift
     verilator --binary --timing -O3 -j 2 -Wno-fatal -Wno-WIDTH -Wno-lint -Wno-style --top-module tb --Mdir "$b/$n" "$@" \
         anz_*.sv sim/tb_video.sv ${EXTRA_SRC:-} > "$b.log" 2>&1 || { grep -m 20 '^%Error' "$b.log"; exit 1; }
-    echo "== $n"; "$b/$n/Vtb" | tee "$b.out" | grep -v '^- '; grep -q '^OK' "$b.out"
+    echo "== $n"; "$b/$n/Vtb" | tee "$b.out" | grep --line-buffered -v '^- '; grep -q '^OK' "$b.out"
 }
 d() { echo "+define+HZ=$1 +define+DOT=$2 +define+HT=$3 +define+VT=$4 +define+W=$5 +define+H=$6 +define+PAL=$7 +define+VAR=$8 +define+EXTRA=$9"; }
 sel=${1:-all}
