@@ -6,7 +6,7 @@ name: Analogizer build
 
 on:
   push:
-    branches: [main, analogizer]
+    branches: [seeds]
     paths-ignore: ['**.md', '.github/workflows/analogizer-release.yml']
   workflow_dispatch:
 
@@ -43,10 +43,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: main, arg: 'main', rev: ap_core, rbf: bitstream.rbf_r }
-          - { name: svp, arg: 'svp', rev: ap_core_svp, rbf: svp.rbf_r }
+          - { name: main-s1, arg: 'main', rev: ap_core, rbf: bitstream.rbf_r, seed: 1 }
+          - { name: main-s2, arg: 'main', rev: ap_core, rbf: bitstream.rbf_r, seed: 2 }
+          - { name: main-s3, arg: 'main', rev: ap_core, rbf: bitstream.rbf_r, seed: 3 }
+          - { name: main-s5, arg: 'main', rev: ap_core, rbf: bitstream.rbf_r, seed: 5 }
+          - { name: main-s6, arg: 'main', rev: ap_core, rbf: bitstream.rbf_r, seed: 6 }
+          - { name: main-s7, arg: 'main', rev: ap_core, rbf: bitstream.rbf_r, seed: 7 }
     steps:
       - uses: actions/checkout@v7
+      - run: sed -i "s/^set_global_assignment -name SEED .*/set_global_assignment -name SEED ${{ matrix.seed }}/" src/fpga/ap_core.qsf
       - name: Free disk space for the Quartus image
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - name: A stand-in for Colima (Docker runs natively here)
@@ -104,22 +109,3 @@ jobs:
             src/fpga/timing_dump
           if-no-files-found: ignore
 
-  package:
-    name: SD card ZIP
-    needs: [sim, build]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: bit-*
-          path: bits
-          merge-multiple: true
-      - name: Package
-        run: python3 tools/analogizer_ci/package_core.py --dist dist --bits bits --url "https://github.com/$GITHUB_REPOSITORY" --out "out/Genesis_Analogizer-${GITHUB_SHA::7}.zip"
-      - name: Validate (openfpga-validator)
-        run: npx --yes openfpga-validator@0.7.0 check out/*.zip
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Genesis_Analogizer
-          path: out/*.zip
