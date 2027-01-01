@@ -1,12 +1,15 @@
 # Genesis: a tag v* publishes the bitstreams of the last successful "Analogizer build" of
 # the same FPGA sources, so what is released is the build that was tested, not a new one.
 # A release made on the web creates its own tag and is filled in; a pushed tag makes a
-# pre-release.
+# pre-release. A push that changes .github/release-notes/ prepares core.json's version as a
+# draft, with its ZIP and notes: publishing the draft makes the tag.
 name: Analogizer release
 
 on:
   push:
     tags: ['v[0-9]*']
+    branches: [main, analogizer]
+    paths: ['.github/release-notes/**']
 
 permissions:
   contents: write
@@ -21,6 +24,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: The version
+        run: |
+          V=$(python3 -c 'import glob, json; print(json.load(open(glob.glob("dist/Cores/*/core.json")[0]))["core"]["metadata"]["version"])')
+          [ "$GITHUB_REF_TYPE" = tag ] && TAG=$GITHUB_REF_NAME || TAG=v$V
+          [ "$TAG" = "v$V" ] || { echo "::error::Tag $TAG, but core.json has $V"; exit 1; }
+          test -f ".github/release-notes/$V.md"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"; echo "NOTES=.github/release-notes/$V.md" >> "$GITHUB_ENV"
       - name: Find the build of these sources
         run: |
           while read -r id sha; do
@@ -42,13 +52,25 @@ jobs:
           github-token: ${{ github.token }}
       - name: Package and validate
         run: |
-          python3 tools/analogizer_ci/package_core.py --dist dist --bits bits --url "https://github.com/$GITHUB_REPOSITORY" --out "out/Genesis_Analogizer-$GITHUB_REF_NAME.zip"
+          python3 tools/analogizer_ci/package_core.py --dist dist --bits bits --url "https://github.com/$GITHUB_REPOSITORY" --out "out/Genesis_Analogizer-$TAG.zip"
           npx --yes openfpga-validator@0.7.0 check out/*.zip
-      - name: Publish
+      - name: Publish, or prepare the draft
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" out/*.zip --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" out/*.zip --verify-tag --prerelease --generate-notes \
-              --title "Genesis with Analogizer $GITHUB_REF_NAME"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" out/*.zip --clobber
+            else
+              gh release create "$TAG" out/*.zip --verify-tag --prerelease --notes-file "$NOTES" \
+                --title "Genesis with Analogizer $TAG"
+            fi
+            exit 0
           fi
+          draft=$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null || echo none)
+          case $draft in
+            false) echo "::error::$TAG is already published"; exit 1 ;;
+            true) gh release edit "$TAG" --target "$GITHUB_SHA" --notes-file "$NOTES"
+                  gh release upload "$TAG" out/*.zip --clobber ;;
+            none) gh release create "$TAG" out/*.zip --draft --prerelease --target "$GITHUB_SHA" \
+                    --notes-file "$NOTES" --title "Genesis with Analogizer $TAG" ;;
+          esac
+          echo "::notice::Draft $TAG: $(ls out), $(sha256sum out/*.zip | cut -c1-64)"
