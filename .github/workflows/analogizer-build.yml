@@ -41,6 +41,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bin"
           printf '#!/bin/sh\nexit 0\n' > "$RUNNER_TEMP/bin/colima"
           chmod +x "$RUNNER_TEMP/bin/colima"
+          # bass, the loader's assembler, lacks an include that GCC 13 no longer implies
+          printf '#!/bin/sh\nexec /usr/bin/g++ -include stdexcept "$@"\n' > "$RUNNER_TEMP/bin/g++"
+          chmod +x "$RUNNER_TEMP/bin/g++"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Pull the Quartus image
         run: docker pull -q --platform linux/amd64 "$IMAGE"
