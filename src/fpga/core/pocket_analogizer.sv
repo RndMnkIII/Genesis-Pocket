@@ -26,14 +26,16 @@
 // bytes are turned back round:
 //
 //   [4:0]   SNAC controller: 0 none, 1 DB15, 2 NES, 3 SNES, 4 PC Engine 2-button,
-//           5 6-button, 6 multitap, 9 DB15 fast, 0xB SNES with A,B and X,Y swapped
-//           (the ones taken here; the PS/2 and PlayStation types and JVS are not, and
-//           leave the Pocket's controls in place)
+//           5 6-button, 6 multitap, 9 DB15 fast, 0xB SNES with A,B and X,Y swapped,
+//           0x10-0x13 PlayStation (1 and 3 at 250 kHz; 2 and 3 with the left stick as
+//           the D-pad), 0x15 N64, but for the SVP's bitstream (the ones taken here;
+//           the PS/2 types and JVS are not, and leave the Pocket's controls in place)
 //   [5]     Analogizer on
 //   [9:6]   SNAC assignment: 0 SNAC 1 -> player 1, 1 SNAC 1 -> player 2,
 //           2 SNAC 1, 2 -> players 1, 2, 3 SNAC 1, 2 -> players 2, 1,
 //           4 SNAC 1, 2 -> players 3, 4, 5 SNAC 1-4 -> players 1-4 (3 and 4 only from
-//           the PC Engine multitap; with any other controller they stay the Pocket's)
+//           the PC Engine multitap or N64; with any other controller they stay the
+//           Pocket's)
 //   [13:10] video: 0 RGBS, 1 RGsB, 2 YPbPr, 3 Y/C NTSC, 4 Y/C PAL, 5-8 the scandoubler
 //           (31 kHz RGBHV) with scanlines of 0, 25, 50 and 75 %, 9 HQ2x, which this
 //           module has not got: the scandoubler without scanlines. The module's own
@@ -41,11 +43,19 @@
 //           modes with the Pocket's screen off), so the file's are turned into them.
 //   [14]    the Pocket's own screen black
 //   [15]    OSD on the adapter's output, [19:16] region: nothing here uses them
+//   [21:20] lines, for video 0, 1 and 2: 0 the console's own, 1 480i or 576i, 2 480p or
+//           576p. [23:22], the picture turned, means nothing here
+//
+// 480 AND 576 LINES are anz_video's, 576 when the console is on PAL's clock: the output
+// is locked to the console's frame, which goes on exactly as it was, and runs a line
+// behind it, from a ring of four lines. A game in the VDP's interlaced modes sends 480i or
+// 576i by itself, each field its own lines, so with 480i asked for its picture goes out as
+// it is. The SVP's bitstream leaves all this out: there is no logic left for it.
 //
 // No file, or [5] clear, is the Analogizer off: the module holds the pins idle, which is
 // the template's tie-off for every pin but pin30 (the module lets it float as an input,
-// the template drives it low and leaves its direction to the hardware), so pin30 is
-// driven as the template has it here. A Pocket with no adapter, or no file, sees the
+// the template drives it low and leaves its direction to the hardware), so the
+// module's pin30 is made to rest as the template's. It is an input too, with an N64 pad. A Pocket with no adapter, or no file, sees the
 // slot as before, and the players' controls are the Pocket's.
 //
 // SNAC words come out in the Pocket's controller order (key[15:0]: up, down, left,
@@ -64,6 +74,7 @@ module pocket_analogizer (
     input  wire        clk_sys,
     input  wire        pal,                 // clk_sys: the console is on PAL's clock
     input  wire        h40,                 // clk_sys: a dot is 8 clocks, not 10
+    input  wire        v30,                 // clk_sys: 240 lines, not 224
     input  wire        ce_pix,
     input  wire        hs, vs,              // active high
     input  wire        hblank, vblank,
@@ -89,14 +100,14 @@ module pocket_analogizer (
 );
 
     // ------------------------------------------------------- the settings
-    reg  [15:0] cfg_74 = 16'd0;
+    reg  [23:0] cfg_74 = 24'd0;
     always @(posedge clk_74a)
         if (bridge_wr && bridge_addr == 32'hF7000000)
-            cfg_74 <= {bridge_wr_data[23:16], bridge_wr_data[31:24]};
+            cfg_74 <= {bridge_wr_data[15:8], bridge_wr_data[23:16], bridge_wr_data[31:24]};
 
     // (a word the Pocket writes once as a game comes in, held long after)
-    wire [15:0] cfg;
-    synch_3 #(.WIDTH(16)) cfg_s (cfg_74, cfg, clk_sys);
+    wire [23:0] cfg;
+    synch_3 #(.WIDTH(24)) cfg_s (cfg_74, cfg, clk_sys);
 
     wire        on      = cfg[5];
     wire [4:0]  ctype   = cfg[4:0];
@@ -114,6 +125,9 @@ module pocket_analogizer (
         m_lines <= (vtype >= 4'd5 && vtype <= 4'd8) ? vtype[1:0] - 2'd1 : 2'd0;
         case (ctype)
         5'h01, 5'h02, 5'h03, 5'h04, 5'h05, 5'h06, 5'h09, 5'h0B: snac_ok <= on;
+`ifndef SVP_CHIP
+        5'h10, 5'h11, 5'h12, 5'h13, 5'h15:                     snac_ok <= on;
+`endif
         default:                                               snac_ok <= 1'b0;
         endcase
         sel1 <= !snac_ok ? 3'd0 :
@@ -124,13 +138,25 @@ module pocket_analogizer (
                 (assign_ == 4'd2 || assign_ == 4'd5) ? 3'd2 : 3'd0;
         sel3 <= !snac_ok ? 3'd0 :
                 (assign_ == 4'd4) ? 3'd1 :
-                (assign_ == 4'd5 && ctype == 5'h06) ? 3'd3 : 3'd0;
+                (assign_ == 4'd5 && (ctype == 5'h06 || ctype == 5'h15)) ? 3'd3 : 3'd0;
         sel4 <= !snac_ok ? 3'd0 :
                 (assign_ == 4'd4) ? 3'd2 :
-                (assign_ == 4'd5 && ctype == 5'h06) ? 3'd4 : 3'd0;
+                (assign_ == 4'd5 && (ctype == 5'h06 || ctype == 5'h15)) ? 3'd4 : 3'd0;
     end
 
-    wire [15:0] snac1, snac2, snac3, snac4;
+    // The pads' buttons as the console's lie. core_top takes Y, A, B as A, B, C and L, X, R
+    // as X, Y, Z: on a PlayStation pad that is square, cross, circle and L1, triangle, R1,
+    // once cross and circle change places; on an N64 pad the lower row A, C down, C right
+    // and the upper one B, C left, C up.
+    wire [15:0] raw1, raw2, raw3, raw4;
+    function automatic [15:0] lay(input [15:0] k, input [4:0] t);
+        if (t == 5'h15)               lay = {k[15:12], 2'b00, k[7], k[5], k[4], k[6], k[11], k[10], k[3:0]};
+        else if (t[4:2] == 3'b100)    lay = {k[15:6], k[4], k[5], k[3:0]};
+        else                          lay = k;
+    endfunction
+    reg  [15:0] snac1 = 16'd0, snac2 = 16'd0, snac3 = 16'd0, snac4 = 16'd0;
+    always @(posedge clk_sys)
+        {snac1, snac2, snac3, snac4} <= {lay(raw1, ctype), lay(raw2, ctype), lay(raw3, ctype), lay(raw4, ctype)};
     function automatic [15:0] pick(input [2:0] sel, input [15:0] pocket,
                                    input [15:0] s1, input [15:0] s2, input [15:0] s3, input [15:0] s4);
         case (sel)
@@ -169,8 +195,53 @@ module pocket_analogizer (
     end
     wire        vde = ~(vhb | vvb);
 
+    // ------------------------------------------------------ 480 and 576 lines
+    wire        v_on, v_de, v_cs_n;
+    wire [17:0] v_rgb;
+`ifndef SVP_CHIP
+    // the VDP interlacing: vsync comes half a line later in every other field
+    reg  [11:0] since_hs = 12'd0;
+    reg         vs_was = 1'b0, hs_was = 1'b0, late = 1'b0, laced = 1'b0;
+    always @(posedge clk_sys) begin
+        hs_was <= vhs;
+        vs_was <= vvs;
+        since_hs <= (vhs && !hs_was) ? 12'd0 : since_hs + {11'd0, ~&since_hs};
+        if (vvs && !vs_was) begin
+            late  <= since_hs > 12'd855 && since_hs < 12'd2565;
+            laced <= late != (since_hs > 12'd855 && since_hs < 12'd2565);
+        end
+    end
+    reg  [1:0]  lines = 2'd0;
+    always @(posedge clk_sys)
+        lines <= (!on || vtype > 4'd2 || (cfg[21:20] == 2'd1 && laced)) ? 2'd0 : cfg[21:20];
+
+    anz_video #(.CLK_HZ (53_693_175), .V_TOTAL (262), .V_TOTAL_PAL (313)) u_video480 (
+        .clk (clk_sys), .lines (lines), .turn (2'd0), .pal (pal),
+        .dot (h40 ? 4'd8 : 4'd10), .width (h40 ? 9'd320 : 9'd256), .height (v30 ? 8'd240 : 8'd224),
+        .ce_pix (ce_pix), .rgb ({vr[7:2], vg[7:2], vb[7:2]}), .hblank (vhb), .vblank (vvb),
+        .active (v_on), .out_rgb (v_rgb), .out_de (v_de), .out_cs_n (v_cs_n),
+        .clk_g (1'b0), .ce_g (1'b0), .rgb_g (16'd0), .hblank_g (1'b1), .vblank_g (1'b1),
+        .page (), .rd_page (), .wr (), .rd (), .wr_addr (), .rd_addr (), .wr_data (),
+        .rd_ack (1'b0), .rd_data (16'd0)
+    );
+`else
+    assign {v_on, v_de, v_cs_n, v_rgb} = '0;
+`endif
+
+    // what goes to the module: its RGBS, RGsB and YPbPr take R, G, B, BLANKn and Csync;
+    // the rest of the console's raster a clock later with them
+    reg  [7:0]  mr = 8'd0, mg = 8'd0, mb = 8'd0;
+    reg         mde = 1'b0, mcs = 1'b1, mhb = 1'b1, mvb = 1'b1, mhs = 1'b0, mvs = 1'b0, mce = 1'b0;
+    always @(posedge clk_sys) begin
+        mr  <= v_on ? {v_rgb[17:12], v_rgb[17:16]} : vr;
+        mg  <= v_on ? {v_rgb[11:6],  v_rgb[11:10]} : vg;
+        mb  <= v_on ? {v_rgb[5:0],   v_rgb[5:4]}   : vb;
+        mde <= v_on ? v_de : vde;
+        mcs <= v_on ? v_cs_n : ~(vhs ^ vvs);    // the console's: active low, serrated in vsync
+        {mhb, mvb, mhs, mvs, mce} <= {vhb, vvb, vhs, vvs, ce_pix};
+    end
+
     // --------------------------------------------------------- the module
-    wire        m_pin30, m_pin30_dir;
 
     openFPGA_Pocket_Analogizer #(
         .MASTER_CLK_FREQ (53_693_175),
@@ -181,36 +252,32 @@ module pocket_analogizer (
         .i_ena            (on),
         .video_clk        (clk_sys),
         .analog_video_type(m_vtype),
-        .R (vr), .G (vg), .B (vb),
-        .Hblank (vhb),    .Vblank (vvb),    .BLANKn (vde),
-        .Hsync  (vhs),    .Vsync  (vvs),
-        .Csync  (~(vhs ^ vvs)),             // active low, serrated in vsync
+        .R (mr), .G (mg), .B (mb),
+        .Hblank (mhb),    .Vblank (mvb),    .BLANKn (mde),
+        .Hsync  (mhs),    .Vsync  (mvs),
+        .Csync  (mcs),
         .CHROMA_PHASE_INC (phase_inc),
         .PALFLAG          (yc_pal),
-        .ce_pix           (ce_pix),
+        .ce_pix           (mce),
         .scandoubler      (1'b1),
         .sd_ce_divider    (h40 ? 4'd7 : 4'd9),
         .fx               ({1'b0, m_lines}),
-        .conf_AB          (1'b0),
+        .conf_AB          (snac_ok && ctype[4:2] == 3'b100),  // the PlayStation's wiring
         .game_cont_type   (snac_ok ? ctype : 5'd0),
-        .p1_btn_state     (snac1), .p1_joy_state (),
-        .p2_btn_state     (snac2), .p2_joy_state (),
-        .p3_btn_state     (snac3), .p4_btn_state (snac4),
+        .p1_btn_state     (raw1), .p1_joy_state (),
+        .p2_btn_state     (raw2), .p2_joy_state (),
+        .p3_btn_state     (raw3), .p4_btn_state (raw4),
         .i_VIB_SW1 (2'b00), .i_VIB_DAT1 (8'h00), .i_VIB_SW2 (2'b00), .i_VIB_DAT2 (8'h00),
         .busy             (),
         .cart_tran_bank2  (cart_tran_bank2), .cart_tran_bank2_dir (cart_tran_bank2_dir),
         .cart_tran_bank3  (cart_tran_bank3), .cart_tran_bank3_dir (cart_tran_bank3_dir),
         .cart_tran_bank1  (cart_tran_bank1), .cart_tran_bank1_dir (cart_tran_bank1_dir),
         .cart_tran_bank0  (cart_tran_bank0), .cart_tran_bank0_dir (cart_tran_bank0_dir),
-        .cart_tran_pin30  (m_pin30),         .cart_tran_pin30_dir (m_pin30_dir),
+        .cart_tran_pin30  (cart_tran_pin30), .cart_tran_pin30_dir (cart_tran_pin30_dir),
         .cart_pin30_pwroff_reset (cart_pin30_pwroff_reset),
         .cart_tran_pin31  (cart_tran_pin31), .cart_tran_pin31_dir (cart_tran_pin31_dir),
         .DBG_TX (), .o_stb ()
     );
-
-    // pin30 is only ever an output with the adapter (its SNAC clock 2)
-    assign cart_tran_pin30     = on ? m_pin30     : 1'b0;
-    assign cart_tran_pin30_dir = on ? m_pin30_dir : 1'bz;
 
 endmodule
 

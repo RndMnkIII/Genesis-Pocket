@@ -15,3 +15,10 @@ set_global_assignment -name VERILOG_FILE [file join $::quartus(qip_path) pcengin
 set_global_assignment -name VERILOG_FILE [file join $::quartus(qip_path) pcengine_game_controller_multitap.v]
 set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) yc_out.sv]
 set_global_assignment -name VERILOG_FILE [file join $::quartus(qip_path) scandoubler.v]
+# Added for the PlayStation and N64 pads and 480i/480p, 576i/576p:
+set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) anz_sync.sv]
+set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) anz_psx.sv]
+set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) analogizer_n64.sv]
+set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) anz_raster.sv]
+set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) anz_scan480.sv]
+set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) anz_video.sv]

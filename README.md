@@ -111,9 +111,11 @@ A Memory keeps the speed it was made at. So one made at 50 Hz plays on at 50 Hz 
 
 The core supports RndMnkIII's [Analogizer](https://github.com/RndMnkIII/Analogizer), which plugs into the Pocket's cartridge slot. It sends the console's own picture to a CRT or TV, and lets you play with SNAC controllers.
 
-- **Video**: the console's 15 kHz picture as RGBS, RGsB, YPbPr or Y/C (NTSC or PAL), or 31 kHz for a VGA monitor through the scandoubler, with 0–75 % scanlines (HQ2x shows as the plain scandoubler). Y/C's colour stays right on a game running at 50 Hz.
-- **Controllers**: DB15, NES, SNES and PC Engine pads through a SNAC adapter, for any of the four players. They work as the Pocket's own controls do, the Lightgun's aim and Multitap included.
+- **Video**: the console's 15 kHz picture as RGBS, RGsB, YPbPr or Y/C (NTSC or PAL), or 31 kHz for a VGA monitor through the scandoubler, with 0–75 % scanlines (HQ2x shows as the plain scandoubler). RGBS, RGsB and YPbPr can also go out on 480 lines, as 480i or 480p (576i or 576p for 50 Hz games). Y/C's colour stays right on a game running at 50 Hz.
+- **Controllers**: DB15, NES, SNES, PC Engine, PlayStation and N64 pads through a SNAC adapter, for any of the four players. They work as the Pocket's own controls do, the Lightgun's aim and Multitap included.
 - **Setup**: the core reads the shared `analogizer.bin` in `Assets/analogizer/common/`, which [Analogizer Toolbox](https://github.com/RndMnkIII/AnalogizerToolbox) writes: a core that runs on the Pocket itself and is the recommended way to make the file (Pupdate and the AnalogizerConfigurator desktop app write it too). That file sets the video mode, the controllers and whether the Pocket's own screen stays on. Without it the core works as normal.
+
+[`Analogizer.md`](Analogizer.md) ([español](Analogizer.es.md)) has the details of the 480-line modes and of these pads.
 
 Once an Analogizer is set up in `analogizer.bin`, the core drives the cartridge slot, as every Analogizer core does, so play with the adapter in the slot rather than a game cartridge. Without it set up, the slot's pins are left idle, and a cartridge left in the slot is fine.
 

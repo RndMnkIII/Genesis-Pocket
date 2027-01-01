@@ -68,7 +68,7 @@
 `default_nettype none
 `timescale 1ns / 1ps
 
-module openFPGA_Pocket_Analogizer_SNAC #(parameter MASTER_CLK_FREQ=50_000_000)
+module openFPGA_Pocket_Analogizer_SNAC #(parameter MASTER_CLK_FREQ=50_000_000, parameter N64_PADS=4)
 (
     input wire i_clk, //Core Master Freq.
     input wire i_rst, //Core general reset
@@ -191,6 +191,25 @@ module openFPGA_Pocket_Analogizer_SNAC #(parameter MASTER_CLK_FREQ=50_000_000)
     localparam GC_PSX_FAST        = 5'h11; //17 PSX 250KHz
     localparam GC_PSX_ANALOG      = 5'h12; //16 PSX 125KHz
     localparam GC_PSX_ANALOG_FAST = 5'h13; //17 PSX 250KHz
+    localparam GC_N64             = 5'h15; //21 N64 pads, up to 4: pin30, pin31, bank0[4], bank0[7] (adapter on configuration A)
+
+    // N64 pads (analogizer_n64.sv), polled one at a time. It owns pin30, pin31 and bank0
+    // while it is the type chosen; a line is pulled low or let go, never driven high.
+    wire        n64_sel = (game_cont_type == GC_N64);
+    wire        n64_p30_dir, n64_p31_dir, n64_bk0_dir;
+    wire  [7:4] n64_bk0_out;
+    wire [63:0] n64_key, n64_joy;
+`ifndef SVP_CHIP      // Virtua Racing's bitstream has no logic left for it, nor for the PlayStation's
+    analogizer_n64 #(.CLK_HZ(MASTER_CLK_FREQ), .N_PADS(N64_PADS)) n64
+    (
+        .i_clk(i_clk), .i_ena(n64_sel), .i_stick_dirs(1'b1),
+        .i_si({CART_BK0_IN[7], CART_BK0_IN[4], CART_PIN31_IN, CART_PIN30_IN}),
+        .o_pin30_dir(n64_p30_dir), .o_pin31_dir(n64_p31_dir), .o_bk0_dir(n64_bk0_dir), .o_bk0_out(n64_bk0_out),
+        .o_present(), .o_key(n64_key), .o_joy(n64_joy)
+    );
+`else
+    assign {n64_p30_dir, n64_p31_dir, n64_bk0_dir, n64_bk0_out, n64_key, n64_joy} = '0;
+`endif
 
     //Configuration:
     localparam CONF_A = 1'b0;
@@ -308,6 +327,14 @@ module openFPGA_Pocket_Analogizer_SNAC #(parameter MASTER_CLK_FREQ=50_000_000)
                 CART_PIN31_OUT                 <= SNAC_IO6_B;
             end
         endcase
+        if (n64_sel) begin
+            CART_BK0_DIR   <= n64_bk0_dir;
+            CART_BK0_OUT   <= n64_bk0_out;
+            CART_PIN30_DIR <= n64_p30_dir;
+            CART_PIN30_OUT <= 1'b0;
+            CART_PIN31_DIR <= n64_p31_dir;
+            CART_PIN31_OUT <= 1'b0;
+        end
     end
                                                
     wire stb_clk /* synthesis keep */;
@@ -332,17 +359,28 @@ module openFPGA_Pocket_Analogizer_SNAC #(parameter MASTER_CLK_FREQ=50_000_000)
     assign o_stb = stb_clk;
 
     //PSX game controller for 1/2 players
+    wire psx_sel = (game_cont_type[4:2] == 3'b100);   // 0x10 to 0x13
     wire [15:0] psx_key1, psx_key2;
     wire [31:0] psx_joy1, psx_joy2;
     wire PSX_SNAC_OUT1 /* synthesis keep */;
     wire PSX_SNAC_OUT2 /* synthesis keep */;
-    // Genesis: the PlayStation reader (analogizer_psx, dualshock_controller)
-    // is left out: dualshock_controller.v is free for non-commercial use only,
-    // which GPL-3 does not allow. Its outputs rest released.
+    // PlayStation pads: anz_psx.sv, written for this, in place of analogizer_psx and
+    // dualshock_controller.v, which is free for non-commercial use only (GPL-3 does not
+    // allow that). The left stick moves the D-pad on the analog types.
+`ifndef SVP_CHIP
+    anz_psx #(.CLK_HZ(MASTER_CLK_FREQ)) psx
+    (
+        .clk(i_clk), .ena(psx_sel), .fast(game_cont_type[0]), .stick_dirs(game_cont_type[1]),
+        .sck(SNAC_IO3_B), .cmd(SNAC_IO6_B), .att1_n(PSX_SNAC_OUT1), .att2_n(PSX_SNAC_OUT2),
+        .dat(SNAC_IN4), .ack_n(SNAC_IO5_B),
+        .key1(psx_key1), .key2(psx_key2), .joy1(psx_joy1), .joy2(psx_joy2)
+    );
+`else
     assign psx_key1 = 16'h0, psx_key2 = 16'h0;
     assign psx_joy1 = 32'h80808080, psx_joy2 = 32'h80808080;
     assign PSX_SNAC_OUT1 = 1'b0, PSX_SNAC_OUT2 = 1'b0;
     assign SNAC_IO3_B = 1'b0, SNAC_IO6_B = 1'b0;
+`endif
     assign DBG_TX = 4'h0;
     //assign PSX_SNAC_OUT2 = 1'b1;
 
@@ -456,6 +494,13 @@ pcengine_game_controller_multitap #(.MASTER_CLK_FREQ(MASTER_CLK_FREQ)) pcegmutit
             p2_joy_state = psx_joy2;
             p3_btn_state = 16'h0;
             p4_btn_state = 16'h0;
+        end
+        GC_N64: begin
+            SNAC_OUT1 = 1'b0;
+            SNAC_OUT2 = 1'b0;
+            {p4_btn_state, p3_btn_state, p2_btn_state, p1_btn_state} = n64_key;
+            p1_joy_state = {16'h8080, n64_joy[15:0]};
+            p2_joy_state = {16'h8080, n64_joy[31:16]};
         end
         default: begin
             SNAC_OUT1 = 1'b0;

@@ -81,7 +81,7 @@ def main():
         if not 256 * 1024 < len(b) < 8 * 1024 * 1024:
             fail(f"{c['filename']}: odd size, {len(b)} bytes")
         entries[cdir + c["filename"]] = b
-    for n in ("LICENSE", "THIRD-PARTY.md"):
+    for n in ("LICENSE", "THIRD-PARTY.md", "Analogizer.md", "Analogizer.es.md"):
         if Path(n).is_file():
             entries[n] = Path(n).read_bytes()
     entries["ANALOGIZER_BUILD.txt"] = (

@@ -124,9 +124,11 @@ notice is in `licences.txt`.
 from MiST, GPL-3.0-or-later) and `vga_out_sw.v` (MiSTer's `vga_out`, by
 Sorgelig, GPL). The changes, marked "Genesis" in the files: the
 scandoubler's divider an input of the module and four bits wide, for the
-console's dot of 8 or 10 clocks, and the PlayStation pad reader left out, as
-its `dualshock_controller.v` is free for non-commercial use only, which the
-GPL does not allow. The notice is in `licences.txt`.
+console's dot of 8 or 10 clocks, and the PlayStation
+and N64 pads added. `analogizer_n64.sv` is RndMnkIII's (GPL-3.0-or-later). `anz_psx.sv`,
+the PlayStation reader, was written for this fork: upstream's `dualshock_controller.v` is free
+for non-commercial use only, which the GPL does not allow. So were the other `anz_*.sv`, the
+480-line modes, after RndMnkIII's Analogizer framework (all GPL-3.0-or-later).
 
 ## Written for this core
 

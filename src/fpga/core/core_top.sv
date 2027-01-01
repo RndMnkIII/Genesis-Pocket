@@ -1482,6 +1482,7 @@ pocket_analogizer analogizer (
 	.clk_sys(clk_sys),
 	.pal(pal_s),
 	.h40(resolution[0]),
+	.v30(resolution[1]),
 	.ce_pix(ce_pix),
 	.hs(hs_c),
 	.vs(vs_c),
