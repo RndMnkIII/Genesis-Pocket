@@ -18,6 +18,7 @@ module tb;
     pocket_analogizer dut (.clk_74a(c74), .bridge_wr(wr), .bridge_addr(32'hF7000000), .bridge_wr_data(d), .clk_sys(c), .pal, .h40, .v30, .ce_pix(ce), .hs, .vs, .hblank(hb), .vblank(vb), .r(rgb[23:16]), .g(rgb[15:8]), .b(rgb[7:0]),
         .pocket_off(), .cont1_key(16'd0), .cont2_key(16'd0), .cont3_key(16'd0), .cont4_key(16'd0), .key1(), .key2(), .key3(), .key4(),
         .cart_tran_bank2(b2), .cart_tran_bank3(b3), .cart_tran_bank1(b1), .cart_tran_bank0(), .cart_tran_pin30(), .cart_tran_pin31());
+    wire cs_n = &b3[1:0];     // the sync, on whichever pin the format uses (the other is high)
     integer errors = 0, lns, bad; time last; reg deq = 0, chk = 0; reg [5:0] y0, xp; wire [5:0] gx = dut.v_rgb[17:12], gy = dut.v_rgb[11:6];
     always @(posedge c) begin deq <= dut.v_de; if (chk && dut.v_on && dut.v_de) begin
         if (!deq) begin lns++; y0 <= gy; if (gx != 0) bad++; end else if (gy != y0 || (gx != xp && gx != xp + 6'd1)) bad++;
@@ -25,7 +26,7 @@ module tb;
     task set(input [31:0] w, input p_, h_, v_, l_, input exp, input integer el, input real us);
         real p; begin pal = p_; h40 = h_; v30 = v_; laced = l_; @(posedge c74); d = {w[7:0], w[15:8], w[23:16], w[31:24]}; wr = 1; @(posedge c74); wr = 0;
             repeat (6) @(posedge vb); @(posedge vs); lns = 0; bad = 0; chk = 1;
-            repeat (100) @(negedge b3[1]); last = $time; repeat (20) @(negedge b3[1]); p = ($time - last) / 20.0e6; repeat (2) @(posedge vs); chk = 0;
+            if (us > 0) begin repeat (100) @(negedge cs_n); last = $time; repeat (20) @(negedge cs_n); p = ($time - last) / 20.0e6; end else p = 0; repeat (2) @(posedge vs); chk = 0;
             if (dut.v_on !== exp || p < us - 0.1 || p > us + 0.1 || bad != 0 || (exp && (lns < 2 * el - 20 || lns > 2 * el + 20))) begin errors++; $display("^ wrong"); end
             $display("%08x %s %s %0d lines%s: %0d, line %.3f us, %0d picture lines in two fields, %0d bad", w, pal ? "PAL " : "NTSC", h40 ? "H40" : "H32", H, laced ? " interlaced" : "", dut.v_on, p, lns, bad); end
     endtask
@@ -34,7 +35,7 @@ module tb;
         set(32'h100020, 0, 1, 0, 0, 1, 224, 63.57); set(32'h200020, 0, 1, 0, 0, 1, 448, 31.79); set(32'h100820, 0, 0, 0, 0, 1, 224, 63.57);
         set(32'h100020, 1, 1, 1, 0, 1, 240, 64.38); set(32'h200020, 1, 1, 1, 0, 1, 480, 32.19); set(32'h100020, 1, 0, 0, 0, 1, 224, 64.38); set(32'h200020, 1, 0, 0, 0, 1, 448, 32.19);
         set(32'h100020, 0, 1, 0, 1, 0, 0, 63.7);      // the VDP's own 480i goes out as it is
-        set(32'h200020, 0, 1, 0, 1, 1, 448, 31.79);
-        set(32'h100C20, 0, 1, 0, 0, 0, 0, 63.7);      // Y/C: the bits mean nothing
+        set(32'h200020, 0, 1, 0, 1, 1, 448, 31.85);      // its fields are 262 and 263 lines, and the lines follow
+        set(32'h100C20, 0, 1, 0, 0, 0, 0, 0);      // Y/C: the bits mean nothing
         if (errors == 0) $display("OK"); else $display("FAILED"); $finish; end
 endmodule

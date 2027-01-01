@@ -34,6 +34,7 @@ jobs:
           cd src/fpga/analogizer/sim
           sh run_video.sh genesis
           sh run_pads.sh 53693175 4
+          sh run_shell.sh
 
   build:
     name: Quartus ${{ matrix.name }}
