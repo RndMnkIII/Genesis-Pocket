@@ -117,10 +117,10 @@ jobs:
           path: bits
           merge-multiple: true
       - name: Package
-        run: python3 tools/analogizer_ci/package_core.py --dist dist --bits bits --url "https://github.com/$GITHUB_REPOSITORY" --out "out/Genesis_Analogizer-${GITHUB_SHA::7}.zip"
+        run: python3 tools/analogizer_ci/package_core.py --dist dist --bits bits --url "https://github.com/$GITHUB_REPOSITORY" --out "out/Genesis-analogizer-${GITHUB_SHA::7}.zip"
       - name: Validate (openfpga-validator)
         run: npx --yes openfpga-validator@0.7.0 check out/*.zip
       - uses: actions/upload-artifact@v7
         with:
-          name: Genesis_Analogizer
+          name: Genesis-analogizer
           path: out/*.zip

@@ -8,10 +8,13 @@ DIR of --dist is the repository's own Cores/, Platforms/ and Assets/ tree (no RO
 --bits holds every bitstream core.json names, already bit-reversed (the build scripts
 write them so). All of them must be there.
 
-The package is a core of its own, installed beside the original: author RndMnkIII, short
-name with _Analogizer, in Cores/ and in Assets/<platform>/. That identity is set only
-here, so the repository keeps upstream's metadata and merges from upstream stay clean.
-The version is core.json's; date_release is the day of packaging.
+The package is the original core with these changes: same author, short name, icon and
+core.json, so it is what the original repository would release, and on a card it takes
+the original's place. ANALOGIZER_BUILD.txt says which build it is.
+
+With --fork it is a core of its own, installed beside the original: author RndMnkIII,
+short name with _Analogizer, in Cores/ and in Assets/<platform>/, released today. That
+identity is set only here, so the repository keeps upstream's metadata.
 """
 import argparse
 import datetime
@@ -35,6 +38,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for o in ("--dist", "--bits", "--url", "--out"):
         ap.add_argument(o, required=True)
+    ap.add_argument("--fork", action="store_true", help="RndMnkIII's own core, not the original's")
     a = ap.parse_args()
     dist, bits, out = Path(a.dist), Path(a.bits), Path(a.out)
 
@@ -46,8 +50,9 @@ def main():
     md = core["core"]["metadata"]
     original = f'{md["author"]}.{md["shortname"]} {md["version"]} ({md["url"]})'
     today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
-    md["author"], md["shortname"] = AUTHOR, md["shortname"] + SUFFIX
-    md["url"], md["date_release"] = a.url, today
+    if a.fork:
+        md["author"], md["shortname"] = AUTHOR, md["shortname"] + SUFFIX
+        md["url"], md["date_release"] = a.url, today
     new_id = f'{md["author"]}.{md["shortname"]}'
     if len(md["shortname"]) > 31 or len(a.url) > 63:
         fail("shortname or url too long for core.json")
@@ -70,8 +75,9 @@ def main():
         entries[name] = f.read_bytes()
 
     cdir = f"Cores/{new_id}/"
-    entries[cdir + "core.json"] = (json.dumps(core, indent=4, ensure_ascii=False) + "\n").encode()
-    entries[cdir + "icon.bin"] = (HERE / "icon_RndMnkIII.bin").read_bytes()
+    if a.fork:
+        entries[cdir + "core.json"] = (json.dumps(core, indent=4, ensure_ascii=False) + "\n").encode()
+        entries[cdir + "icon.bin"] = (HERE / "icon_RndMnkIII.bin").read_bytes()
     for c in core["core"]["cores"]:
         # an artifact keeps the core's folder above the file
         f = next(iter(sorted(bits.rglob(c["filename"]))), None)
@@ -85,7 +91,7 @@ def main():
         if Path(n).is_file():
             entries[n] = Path(n).read_bytes()
     entries["ANALOGIZER_BUILD.txt"] = (
-        f"{new_id} {md['version']}, packaged {today}\n"
+        f"{new_id} {md['version']} with more for the Analogizer, packaged {today}\n"
         f"Based on {original} by Frazilpop\nSource: {a.url}\n\n"
         "No game data is included. Settings: Assets/analogizer/common/analogizer.bin,\n"
         "made with Analogizer Toolbox.\n").encode()

@@ -52,7 +52,7 @@ jobs:
           github-token: ${{ github.token }}
       - name: Package and validate
         run: |
-          python3 tools/analogizer_ci/package_core.py --dist dist --bits bits --url "https://github.com/$GITHUB_REPOSITORY" --out "out/Genesis_Analogizer-$TAG.zip"
+          python3 tools/analogizer_ci/package_core.py --dist dist --bits bits --url "https://github.com/$GITHUB_REPOSITORY" --out "out/Genesis-analogizer-$TAG.zip"
           npx --yes openfpga-validator@0.7.0 check out/*.zip
       - name: Publish, or prepare the draft
         run: |
